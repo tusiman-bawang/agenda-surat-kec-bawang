@@ -79,6 +79,19 @@ function formatTanggalIndo(tanggalStr) {
   return `${d}-${m}-${y}`;
 }
 
+function getWaktuPelaksanaanTimestamp(item) {
+  const tgl = (item?.tanggalPelaksanaan || "").trim();
+  if (!tgl) return Number.POSITIVE_INFINITY;
+
+  const rawWaktu = (item?.waktu || "").trim();
+  const matchJam = rawWaktu.match(/(\d{1,2})[:.](\d{2})/);
+  const jam = matchJam ? matchJam[1].padStart(2, "0") : "00";
+  const menit = matchJam ? matchJam[2] : "00";
+
+  const dt = new Date(`${tgl}T${jam}:${menit}:00`);
+  return Number.isNaN(dt.getTime()) ? Number.POSITIVE_INFINITY : dt.getTime();
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -287,31 +300,38 @@ export default function App() {
   );
 
   const filteredItems = useMemo(() => {
-    return items.filter((item) => {
-      const isArsip = item.status === "Sudah Dilaksanakan";
-      if (activeTab === "aktif" && isArsip) return false;
-      if (activeTab === "arsip" && !isArsip) return false;
+    return items
+      .filter((item) => {
+        const isArsip = item.status === "Sudah Dilaksanakan";
+        if (activeTab === "aktif" && isArsip) return false;
+        if (activeTab === "arsip" && !isArsip) return false;
 
-      if (filterDisposisi !== "SEMUA" && item.disposisi !== filterDisposisi) {
-        return false;
-      }
+        if (filterDisposisi !== "SEMUA" && item.disposisi !== filterDisposisi) {
+          return false;
+        }
 
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const combined = [
-          item.nomorSurat,
-          item.asalSurat,
-          item.perihal,
-          item.tempat,
-          item.disposisi,
-          item.keterangan,
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!combined.includes(q)) return false;
-      }
-      return true;
-    });
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          const combined = [
+            item.nomorSurat,
+            item.asalSurat,
+            item.perihal,
+            item.tempat,
+            item.disposisi,
+            item.keterangan,
+          ]
+            .join(" ")
+            .toLowerCase();
+          if (!combined.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const selisihWaktu =
+          getWaktuPelaksanaanTimestamp(a) - getWaktuPelaksanaanTimestamp(b);
+        if (selisihWaktu !== 0) return selisihWaktu;
+        return (a.perihal || "").localeCompare(b.perihal || "", "id");
+      });
   }, [items, activeTab, filterDisposisi, searchQuery]);
 
   const handleExportExcel = () => {
